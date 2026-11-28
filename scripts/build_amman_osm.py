@@ -6,6 +6,7 @@ Run from the repository root with:
 The extract is ODbL-licensed and must be distributed with attribution.
 """
 import bpy
+import bmesh
 import gzip
 import json
 import math
@@ -59,6 +60,26 @@ def ground_y(x, local_z):
         return 2.2 * (1.0 - (-20 - z) / 18.0)
     return 0.0
 
+def clip_segment(a, b, limit=108.0):
+    """Clip long OSM ways at the export tile edge so roads stay in the level."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, a[0] + limit), (dx, limit - a[0]),
+                 (-dz, a[1] + limit), (dz, limit - a[1])):
+        if abs(p) < 1e-9:
+            if q < 0:
+                return None
+            continue
+        t = q / p
+        if p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return None
+    return ((a[0] + t0 * dx, a[1] + t0 * dz),
+            (a[0] + t1 * dx, a[1] + t1 * dz))
+
 with gzip.open(OSM_PATH, "rb") as source:
     tree = ET.parse(source).getroot()
 nodes = {}
@@ -102,8 +123,9 @@ for way in tree.findall("way"):
         base_y = ground_y(cx, cz)
         n = len(ring)
         start = len(building_vertices)
-        building_vertices.extend([(x, base_y, z) for x, z in ring])
-        building_vertices.extend([(x, base_y + height, z) for x, z in ring])
+        # Blender uses Z-up internally; the exporter converts this to glTF Y-up.
+        building_vertices.extend([(x, z, base_y) for x, z in ring])
+        building_vertices.extend([(x, z, base_y + height) for x, z in ring])
         # Faces are deliberately simple, keeping the downtown mesh low-poly.
         building_faces.append(tuple(start + n + i for i in range(n)))
         building_material_ids.append(building_count % len(stone_mats))
@@ -125,6 +147,10 @@ for way in tree.findall("way"):
                    "pedestrian": 3.0, "steps": 1.5}.get(highway, 4.0)
         half_width = width_m * SCALE * 0.5
         for a, b in zip(points[:-1], points[1:]):
+            clipped = clip_segment(a, b)
+            if clipped is None:
+                continue
+            a, b = clipped
             dx, dz = b[0] - a[0], b[1] - a[1]
             length = math.hypot(dx, dz)
             if length < 0.12:
@@ -134,13 +160,18 @@ for way in tree.findall("way"):
                     (b[0] - px, b[1] - pz), (a[0] - px, a[1] - pz)]
             base = len(road_vertices)
             for x, z in quad:
-                road_vertices.append((x, ground_y(x, z) + 0.035, z))
+                road_vertices.append((x, z, ground_y(x, z) + 0.035))
             road_faces.append((base, base + 1, base + 2, base + 3))
             road_segment_count += 1
 
 def mesh_object(name, vertices, faces, materials):
     mesh = bpy.data.meshes.new(name + " mesh")
     mesh.from_pydata(vertices, [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
     mesh.materials.clear()
     for mat in materials:
         mesh.materials.append(mat)
