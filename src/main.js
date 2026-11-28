@@ -138,6 +138,7 @@ class JordanOdysseyGame {
     if (idx === -1) return;
     this.currentLevelIndex = idx;
     const lvl = LEVELS[idx];
+    document.getElementById("osm-attribution")?.classList.toggle("hidden", lvl.id !== "amman");
 
     this.scene.background = new THREE.Color(lvl.skyColor);
     this.scene.fog = new THREE.Fog(lvl.fogColor, lvl.fogNear, lvl.fogFar);

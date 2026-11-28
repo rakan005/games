@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import ammanOsmColliders from "../data/amman_osm_colliders.json";
 import {
   createDesertSandTexture,
   createJordanFlagTexture,
@@ -732,88 +734,32 @@ export class LevelBuilder {
     this.root.add(ripple);
     this.dynamicEffects.ammanRipple = ripple;
 
-    // Compact limestone apartment blocks, clustered on the hillsides like
-    // modern Amman. Shared instanced meshes keep the added city inexpensive.
-    const cityBuildings = [];
-    for (const side of [-1, 1]) {
-      for (let row = 0; row < 5; row++) {
-        const z = [-67, -18, 8, 50, 88][row];
-        for (let col = 0; col < 3; col++) {
-          const x = side * (43 + col * 13 + ((row + col) % 2) * 3);
-          // Keep landmarks and the southern car approach open.
-          if (Math.abs(z + 68) < 22 && Math.abs(x) < 48) continue;
-          if (z > 48 && z < 86 && x > -11 && x < 40) continue;
-          const floors = 3 + ((row * 3 + col * 2 + (side > 0 ? 1 : 0)) % 5);
-          cityBuildings.push({
-            x, z,
-            width: 8 + ((row + col) % 3) * 2,
-            depth: 9 + ((row * 2 + col) % 3) * 2,
-            height: 3.3 + floors * 2.15,
-            color: [0xe3d6c1, 0xd4c7b2, 0xc9bea9, 0xe9ddc9][(row + col * 2) % 4],
+    // Downtown buildings and street layout are derived from a compact OSM extract.
+    // The meshes are batched in one GLB; instance-level detail stays inexpensive.
+    colliders.push(...ammanOsmColliders);
+    const cityRoot = this.root;
+    new GLTFLoader().load(
+      `${import.meta.env.BASE_URL}assets/amman_downtown.glb`,
+      (gltf) => {
+        if (this.root !== cityRoot) {
+          gltf.scene.traverse((obj) => {
+            obj.geometry?.dispose();
+            if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m) => m.dispose());
           });
+          return;
         }
-      }
-    }
-
-    const cityBodyGeo = new THREE.BoxGeometry(1, 1, 1);
-    const cityBodyMat = new THREE.MeshStandardMaterial({ map: limestone.map, roughness: 0.86 });
-    const cityBlocks = new THREE.InstancedMesh(cityBodyGeo, cityBodyMat, cityBuildings.length);
-    cityBlocks.castShadow = true;
-    cityBlocks.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    const roofTanks = [];
-    cityBuildings.forEach((building, index) => {
-      dummy.position.set(building.x, building.height / 2, building.z);
-      dummy.scale.set(building.width, building.height, building.depth);
-      dummy.rotation.y = ((index % 3) - 1) * 0.035;
-      dummy.updateMatrix();
-      cityBlocks.setMatrixAt(index, dummy.matrix);
-      cityBlocks.setColorAt(index, new THREE.Color(building.color));
-      colliders.push({
-        minX: building.x - building.width / 2,
-        maxX: building.x + building.width / 2,
-        minZ: building.z - building.depth / 2,
-        maxZ: building.z + building.depth / 2,
-      });
-      if (index % 3 === 0) roofTanks.push(building);
-    });
-    cityBlocks.instanceMatrix.needsUpdate = true;
-    this.root.add(cityBlocks);
-
-    // Repeated dark window bands make the blocks read as apartments, not rocks.
-    const windowGeo = new THREE.BoxGeometry(0.82, 0.95, 0.12);
-    const windowMat = new THREE.MeshStandardMaterial({ color: 0x53616a, roughness: 0.42, metalness: 0.12 });
-    const windowCount = cityBuildings.reduce((sum, b) => sum + Math.max(2, Math.floor(b.height / 2.2)) * 2, 0);
-    const windows = new THREE.InstancedMesh(windowGeo, windowMat, windowCount);
-    let wi = 0;
-    cityBuildings.forEach((building, index) => {
-      const floors = Math.max(2, Math.floor(building.height / 2.2));
-      for (let floorIndex = 0; floorIndex < floors; floorIndex++) {
-        const y = 1.1 + floorIndex * 2.15;
-        for (const offset of [-building.width * 0.22, building.width * 0.22]) {
-          dummy.position.set(building.x + offset, y, building.z + building.depth / 2 + 0.07);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          windows.setMatrixAt(wi++, dummy.matrix);
-        }
-      }
-    });
-    windows.count = wi;
-    windows.instanceMatrix.needsUpdate = true;
-    this.root.add(windows);
-
-    const tankGeo = new THREE.CylinderGeometry(0.72, 0.72, 1.25, 10);
-    const tankMat = new THREE.MeshStandardMaterial({ color: 0x536774, roughness: 0.55, metalness: 0.24 });
-    const tanks = new THREE.InstancedMesh(tankGeo, tankMat, roofTanks.length);
-    roofTanks.forEach((building, index) => {
-      dummy.position.set(building.x, building.height + 0.62, building.z);
-      dummy.scale.set(1, 1, 1);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      tanks.setMatrixAt(index, dummy.matrix);
-    });
-    this.root.add(tanks);
+        gltf.scene.position.set(0, 0, -68);
+        gltf.scene.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          obj.frustumCulled = true;
+        });
+        cityRoot.add(gltf.scene);
+      },
+      undefined,
+      (error) => console.error("Could not load Amman downtown 3D map", error)
+    );
 
     return heightFn;
   }

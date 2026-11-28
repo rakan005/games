@@ -14,3 +14,15 @@ npm run dev
 ## النشر
 
 يُبنى المشروع تلقائيًا على GitHub Actions عند كل تحديث إلى `main`، ثم يُنشر إلى GitHub Pages. إعداد `base: './'` يجعل ملفات الموقع تعمل داخل مسار المستودع.
+
+## خريطة عمّان
+
+تتضمن عمّان شبكة شوارع ومباني منخفضة التفاصيل مبنية من بيانات OpenStreetMap لمنطقة وسط البلد حول المدرج الروماني. تظهر نسبة المصدر داخل اللعبة عند دخول مستوى عمّان: © OpenStreetMap contributors، مرخّصة وفق ODbL. ملف المصدر المضغوط محفوظ في `assets/source/amman_downtown.osm.gz`، ومجسّم اللعبة في `public/assets/amman_downtown.glb`.
+
+لإعادة توليد المجسّم باستخدام Blender:
+
+```bash
+blender --background --python scripts/build_amman_osm.py
+```
+
+ملاحظة: هذا مجسّم مبسّط من مخططات المباني والطرق في OpenStreetMap، وليس مسحًا تصويريًا دقيقًا للواجهات.

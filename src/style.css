@@ -255,6 +255,19 @@ kbd {
   flex-wrap: wrap;
 }
 
+.osm-attribution {
+  color: #f7f1e7;
+  background: rgba(19, 27, 31, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
+.osm-attribution:hover { background: rgba(19, 27, 31, 0.94); }
+
 #hud-bottom {
   bottom: 16px;
   align-items: flex-end;
