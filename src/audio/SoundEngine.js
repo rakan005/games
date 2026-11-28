@@ -109,7 +109,7 @@ export class SoundEngine {
 
     // Music master bus
     this.musicMasterGain = this.ctx.createGain();
-    this.musicMasterGain.gain.value = this.muted || !this.musicEnabled ? 0 : 0.75;
+    this.musicMasterGain.gain.value = this.muted || !this.musicEnabled || this.playingCustom ? 0 : 0.75;
     this.musicMasterGain.connect(this.ctx.destination);
 
     // Subtle engine hum
