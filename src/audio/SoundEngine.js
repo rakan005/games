@@ -24,6 +24,15 @@ export class SoundEngine {
     this.htmlAudio.loop = true;
     this.htmlAudio.volume = 0.45;
     this.playingCustom = false;
+    this.currentAudioLevelId = null;
+    this.htmlAudio.addEventListener("error", () => {
+      if (this.currentAudioLevelId === this.currentThemeId) {
+        // A missing or unsupported local track falls back to the built-in
+        // governorate melody instead of leaving the level silent.
+        this.playingCustom = false;
+        this._syncMusicGain();
+      }
+    });
 
     this.themes = {
       amman: {
@@ -148,7 +157,12 @@ export class SoundEngine {
       if (this.muted || !this.musicEnabled) {
         this.htmlAudio.pause();
       } else {
-        this.htmlAudio.play().catch(() => {});
+        this.htmlAudio.play().catch(() => {
+          if (this.currentAudioLevelId === this.currentThemeId && this.playingCustom) {
+            this.playingCustom = false;
+            this._syncMusicGain();
+          }
+        });
       }
     }
   }
@@ -163,31 +177,14 @@ export class SoundEngine {
 
   _activateTrackForLevel(levelId) {
     const custom = this.customTracks[levelId];
-    if (custom) {
-      this.playingCustom = true;
-      this.htmlAudio.src = custom.url;
-      this._syncMusicGain();
-      return custom.title;
-    }
-
-    // Try auto-loading /audio/<levelId>.mp3 if user placed files in public/audio/
-    this.playingCustom = false;
-    this.htmlAudio.pause();
-    const audioUrl = `${import.meta.env.BASE_URL}audio/${levelId}.mp3`;
-    fetch(audioUrl, { method: "HEAD" })
-      .then((res) => {
-        if (res.ok && this.currentThemeId === levelId && !this.customTracks[levelId]) {
-          const contentType = res.headers.get("content-type") || "";
-          if (contentType.includes("audio") || contentType.includes("octet-stream")) {
-            this.customTracks[levelId] = { url: audioUrl, title: `أغنية المحافظة الوطنية` };
-            this._activateTrackForLevel(levelId);
-          }
-        }
-      })
-      .catch(() => {});
-
+    const audioUrl = custom?.url || `${import.meta.env.BASE_URL}audio/${levelId}.mp3`;
+    this.currentAudioLevelId = levelId;
+    this.playingCustom = true;
+    this.htmlAudio.src = audioUrl;
+    // Start the file request directly during level entry (the user's click),
+    // so browser autoplay rules do not reject a later HEAD-then-play request.
     this._syncMusicGain();
-    return this.themes[levelId]?.title || null;
+    return custom?.title || this.themes[levelId]?.title || null;
   }
 
   setLevelMusic(levelId) {
@@ -200,9 +197,10 @@ export class SoundEngine {
         this._stopMusicLoop();
         this._startMusicLoop();
       }
-      return this._activateTrackForLevel(levelId);
     }
-    return this.customTracks[levelId]?.title || this.themes[levelId].title;
+    // Re-activate on each entry, including the first user-initiated start of
+    // the default level, after the silent title-screen setup.
+    return this._activateTrackForLevel(levelId);
   }
 
   _stopMusicLoop() {
