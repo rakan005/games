@@ -1,11 +1,14 @@
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Html, OrbitControls, useGLTF } from '@react-three/drei'
+import { Vector3 } from 'three'
 import './App.css'
 
 const ASSET_BASE = import.meta.env.BASE_URL
 const DRACO_PATH = `${ASSET_BASE}draco/`
 const SCENE_URL = `${ASSET_BASE}assets/maan_level.glb`
+const OVERVIEW_POSITION = new Vector3(38, 78, -68)
+const OVERVIEW_TARGET = new Vector3(0, 4, -7)
 
 function MaanLevel() {
   const { scene } = useGLTF(SCENE_URL, DRACO_PATH)
@@ -24,13 +27,38 @@ useGLTF.preload(SCENE_URL, DRACO_PATH)
 
 function App() {
   const controls = useRef(null)
+  const cameraFrame = useRef(0)
+  const [isFocused, setIsFocused] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
 
-  const resetView = () => {
-    if (!controls.current) return
-    controls.current.target.set(0, 4, -7)
-    controls.current.object.position.set(38, 78, -68)
-    controls.current.update()
+  useEffect(() => () => cancelAnimationFrame(cameraFrame.current), [])
+
+  const toggleExplore = () => {
+    const orbit = controls.current
+    if (!orbit) return
+
+    cancelAnimationFrame(cameraFrame.current)
+    const startPosition = orbit.object.position.clone()
+    const startTarget = orbit.target.clone()
+    const endTarget = OVERVIEW_TARGET.clone()
+    const endPosition = isFocused
+      ? OVERVIEW_POSITION.clone()
+      : endTarget.clone().add(OVERVIEW_POSITION.clone().sub(endTarget).multiplyScalar(0.58))
+    const startedAt = performance.now()
+    const duration = 850
+
+    const animateCamera = (now) => {
+      const progress = Math.min((now - startedAt) / duration, 1)
+      const eased = 1 - (1 - progress) ** 3
+      orbit.object.position.copy(startPosition).lerp(endPosition, eased)
+      orbit.target.copy(startTarget).lerp(endTarget, eased)
+      orbit.update()
+
+      if (progress < 1) cameraFrame.current = requestAnimationFrame(animateCamera)
+    }
+
+    cameraFrame.current = requestAnimationFrame(animateCamera)
+    setIsFocused((value) => !value)
   }
 
   return (
@@ -84,7 +112,9 @@ function App() {
           <div><span className="feature-index">03</span><span>لغز ترسيب وثلاث قنوات</span><b>↗</b></div>
         </div>
         <div className="panel-actions">
-          <button className="primary-action" onClick={resetView}>استكشف المشهد <span>↗</span></button>
+          <button className="primary-action" onClick={toggleExplore}>
+            {isFocused ? 'العودة للمنظر العام' : 'استكشف المشهد'} <span>↗</span>
+          </button>
           <span className="drag-note"><span className="drag-icon">⤢</span> اسحب لتدوير المشهد</span>
         </div>
       </section>
