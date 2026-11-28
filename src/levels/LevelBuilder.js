@@ -543,7 +543,9 @@ export class LevelBuilder {
   // =========================================================================
   _buildAmman(colliders) {
     const limestone = createStoneTexture("#d9ccb4", "#9e8e74", 6, 4, 4, 4);
-    const groundTex = createDesertSandTexture("#cbb898", "#b39f7e", 16);
+    // Amman is a dense limestone city, so the playable ground uses paved stone
+    // rather than the desert sand used in the southern levels.
+    const groundTex = createStoneTexture("#c5bcaa", "#918879", 12, 10, 54, 54).map;
     const roadTex = createRoadTexture(1, 16);
 
     const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.92 });
@@ -589,6 +591,25 @@ export class LevelBuilder {
     southRoad.rotation.x = -Math.PI / 2;
     southRoad.position.set(17, 0.05, 58);
     this.root.add(southRoad);
+
+    // Neighborhood streets continue beyond the archaeological plateau, giving
+    // the approach to Jabal Al-Qal'a a recognisable Amman city skyline.
+    const sideRoadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88 });
+    const cityRoads = [
+      { x: -78, z: 0, w: 7, d: 170 },
+      { x: 78, z: 0, w: 7, d: 170 },
+      { x: 11, z: 38, w: 100, d: 6 },
+      { x: 11, z: -40, w: 100, d: 6 },
+      { x: 11, z: 78, w: 100, d: 6 },
+      { x: 11, z: -82, w: 100, d: 6 },
+    ];
+    cityRoads.forEach(({ x, z, w, d }) => {
+      const street = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sideRoadMat);
+      street.rotation.x = -Math.PI / 2;
+      street.position.set(x, 0.09, z);
+      street.receiveShadow = true;
+      this.root.add(street);
+    });
 
     // Temple of Hercules with column bases, fluted rings, capitals, and colossal hand
     const templeGroup = new THREE.Group();
@@ -711,21 +732,88 @@ export class LevelBuilder {
     this.root.add(ripple);
     this.dynamicEffects.ammanRipple = ripple;
 
-    // Instanced Amman limestone city hills around perimeter
-    const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
-    const bldgMat = new THREE.MeshStandardMaterial({ map: limestone.map, color: 0xe3d6c1, roughness: 0.85 });
-    const inst = new THREE.InstancedMesh(bldgGeo, bldgMat, 36);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < 36; i++) {
-      const ang = (i / 36) * Math.PI * 2;
-      const dist = 76 + (i % 3) * 10;
-      dummy.position.set(Math.cos(ang) * dist, 3 + (i % 4) * 1.5, Math.sin(ang) * dist);
-      dummy.scale.set(6 + (i % 3) * 3, 6 + (i % 4) * 3, 6 + (i % 2) * 4);
-      dummy.rotation.y = ang;
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
+    // Compact limestone apartment blocks, clustered on the hillsides like
+    // modern Amman. Shared instanced meshes keep the added city inexpensive.
+    const cityBuildings = [];
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 5; row++) {
+        const z = [-67, -18, 8, 50, 88][row];
+        for (let col = 0; col < 3; col++) {
+          const x = side * (43 + col * 13 + ((row + col) % 2) * 3);
+          // Keep landmarks and the southern car approach open.
+          if (Math.abs(z + 68) < 22 && Math.abs(x) < 48) continue;
+          if (z > 48 && z < 86 && x > -11 && x < 40) continue;
+          const floors = 3 + ((row * 3 + col * 2 + (side > 0 ? 1 : 0)) % 5);
+          cityBuildings.push({
+            x, z,
+            width: 8 + ((row + col) % 3) * 2,
+            depth: 9 + ((row * 2 + col) % 3) * 2,
+            height: 3.3 + floors * 2.15,
+            color: [0xe3d6c1, 0xd4c7b2, 0xc9bea9, 0xe9ddc9][(row + col * 2) % 4],
+          });
+        }
+      }
     }
-    this.root.add(inst);
+
+    const cityBodyGeo = new THREE.BoxGeometry(1, 1, 1);
+    const cityBodyMat = new THREE.MeshStandardMaterial({ map: limestone.map, roughness: 0.86 });
+    const cityBlocks = new THREE.InstancedMesh(cityBodyGeo, cityBodyMat, cityBuildings.length);
+    cityBlocks.castShadow = true;
+    cityBlocks.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    const roofTanks = [];
+    cityBuildings.forEach((building, index) => {
+      dummy.position.set(building.x, building.height / 2, building.z);
+      dummy.scale.set(building.width, building.height, building.depth);
+      dummy.rotation.y = ((index % 3) - 1) * 0.035;
+      dummy.updateMatrix();
+      cityBlocks.setMatrixAt(index, dummy.matrix);
+      cityBlocks.setColorAt(index, new THREE.Color(building.color));
+      colliders.push({
+        minX: building.x - building.width / 2,
+        maxX: building.x + building.width / 2,
+        minZ: building.z - building.depth / 2,
+        maxZ: building.z + building.depth / 2,
+      });
+      if (index % 3 === 0) roofTanks.push(building);
+    });
+    cityBlocks.instanceMatrix.needsUpdate = true;
+    this.root.add(cityBlocks);
+
+    // Repeated dark window bands make the blocks read as apartments, not rocks.
+    const windowGeo = new THREE.BoxGeometry(0.82, 0.95, 0.12);
+    const windowMat = new THREE.MeshStandardMaterial({ color: 0x53616a, roughness: 0.42, metalness: 0.12 });
+    const windowCount = cityBuildings.reduce((sum, b) => sum + Math.max(2, Math.floor(b.height / 2.2)) * 2, 0);
+    const windows = new THREE.InstancedMesh(windowGeo, windowMat, windowCount);
+    let wi = 0;
+    cityBuildings.forEach((building, index) => {
+      const floors = Math.max(2, Math.floor(building.height / 2.2));
+      for (let floorIndex = 0; floorIndex < floors; floorIndex++) {
+        const y = 1.1 + floorIndex * 2.15;
+        for (const offset of [-building.width * 0.22, building.width * 0.22]) {
+          dummy.position.set(building.x + offset, y, building.z + building.depth / 2 + 0.07);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          windows.setMatrixAt(wi++, dummy.matrix);
+        }
+      }
+    });
+    windows.count = wi;
+    windows.instanceMatrix.needsUpdate = true;
+    this.root.add(windows);
+
+    const tankGeo = new THREE.CylinderGeometry(0.72, 0.72, 1.25, 10);
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x536774, roughness: 0.55, metalness: 0.24 });
+    const tanks = new THREE.InstancedMesh(tankGeo, tankMat, roofTanks.length);
+    roofTanks.forEach((building, index) => {
+      dummy.position.set(building.x, building.height + 0.62, building.z);
+      dummy.scale.set(1, 1, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      tanks.setMatrixAt(index, dummy.matrix);
+    });
+    this.root.add(tanks);
 
     return heightFn;
   }
