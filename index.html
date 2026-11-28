@@ -1,14 +1,217 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#17231f" />
-    <meta name="description" content="دَرْب الأردن — تجربة ثلاثية الأبعاد لاستكشاف معالم وقصص المحافظات الأردنية." />
-    <title>دَرْب الأردن — معان</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رحلة عبر محافظات الأردن | مغامرة 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Main Menu / Governorate Map -->
+    <div id="title-screen" class="overlay-screen active">
+      <div class="title-card">
+        <div class="flag-banner">
+          <svg class="jordan-flag-svg large" viewBox="0 0 60 30" aria-label="علم الأردن">
+            <rect width="60" height="10" fill="#111111"/>
+            <rect y="10" width="60" height="10" fill="#ffffff"/>
+            <rect y="20" width="60" height="10" fill="#007a3d"/>
+            <polygon points="0,0 28,15 0,30" fill="#ce1126"/>
+            <polygon points="9.5,11.6 10.4,13.6 12.6,13.2 11.2,15 12.6,16.8 10.4,16.4 9.5,18.4 8.6,16.4 6.4,16.8 7.8,15 6.4,13.2 8.6,13.6" fill="#ffffff"/>
+          </svg>
+          <div class="badge-pill">مغامرة ثلاثية الأبعاد لكل العائلة</div>
+        </div>
+        <h1>رحلة عبر محافظات الأردن</h1>
+        <p class="subtitle">
+          قد سيارتك المزينة بعلم الأردن عبر الجبال والصحاري، ترجّل بين الزوار والآثار، اجمع
+          <strong>النجوم الذهبية ⭐</strong> وقصص <strong>دفتر الرحالة</strong>، وحل الألغاز الممتعة!
+        </p>
+
+        <div id="level-grid" class="level-grid"></div>
+
+        <div class="controls-preview">
+          <span><kbd>W A S D</kbd> حركة / قيادة</span>
+          <span><kbd>E</kbd> قراءة قصة أو حل لغز</span>
+          <span><kbd>F</kbd> ركوب / نزول من السيارة</span>
+          <span><kbd>Space</kbd> قفز (مشياً)</span>
+          <span><kbd>H</kbd> زامور السيارة</span>
+          <span><kbd>J</kbd> دفتر الرحالة</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top HUD -->
+    <header id="hud-top" class="hud hidden">
+      <div class="hud-group">
+        <button id="btn-menu" class="hud-btn" title="خريطة المحافظات">🗺️ المحافظات</button>
+        <div class="level-pill with-flag">
+          <svg class="jordan-flag-svg" viewBox="0 0 60 30" aria-label="علم الأردن">
+            <rect width="60" height="10" fill="#111111"/>
+            <rect y="10" width="60" height="10" fill="#ffffff"/>
+            <rect y="20" width="60" height="10" fill="#007a3d"/>
+            <polygon points="0,0 28,15 0,30" fill="#ce1126"/>
+            <polygon points="9.5,11.6 10.4,13.6 12.6,13.2 11.2,15 12.6,16.8 10.4,16.4 9.5,18.4 8.6,16.4 6.4,16.8 7.8,15 6.4,13.2 8.6,13.6" fill="#ffffff"/>
+          </svg>
+          <div>
+            <span id="hud-level-name">عمّان</span>
+            <span id="hud-level-sub" class="muted">جبل القلعة والمدرج</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-objective" id="hud-objective">
+        <span class="obj-label">الهدف:</span>
+        <span id="hud-objective-text">استكشف المكان</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="progress-pill" title="القصص والألغاز والنجوم">
+          <span>📖 <strong id="hud-stories">0/0</strong></span>
+          <span>🧩 <strong id="hud-puzzles">0/0</strong></span>
+          <span>⭐ <strong id="hud-stars">0/0</strong></span>
+        </div>
+        <button id="btn-journal" class="hud-btn accent">📓 دفتر الرحالة <kbd>J</kbd></button>
+        <button id="btn-songs" class="hud-btn" title="الأغاني الوطنية للمحافظات">🎶 الأغاني</button>
+        <button id="btn-music" class="hud-btn" title="تشغيل/إيقاف الموسيقى">🎵 <span id="hud-music-title">موسيقى</span></button>
+        <button id="btn-sound" class="hud-btn" title="الصوت">🔊</button>
+      </div>
+    </header>
+
+    <!-- Bottom HUD -->
+    <div id="hud-bottom" class="hud hidden">
+      <div class="mode-card">
+        <div class="mode-icon" id="hud-mode-icon">🚙</div>
+        <div class="mode-info">
+          <div id="hud-mode-title">وضع القيادة</div>
+          <div id="hud-mode-hint" class="muted">اضغط F للنزول عند المواقع الأثرية</div>
+        </div>
+        <button id="btn-toggle-mode" class="hud-btn small">ترجّل <kbd>F</kbd></button>
+        <button id="btn-action-fun" class="hud-btn small accent">📣 زامور <kbd>H</kbd></button>
+      </div>
+
+      <div id="interact-prompt" class="interact-prompt hidden">
+        <span class="pulse-dot"></span>
+        <span id="interact-text">اضغط E للاستكشاف</span>
+        <button id="btn-interact" class="hud-btn accent small">تفاعل <kbd>E</kbd></button>
+      </div>
+
+      <div class="compass-card">
+        <div id="hud-speed">0 كم/س</div>
+        <div id="hud-zone-note" class="muted">حركة حرة</div>
+        <div id="hud-next-dist" class="next-dist">📍 أقرب هدف: --</div>
+      </div>
+    </div>
+
+    <!-- Story / Discovery Drawer -->
+    <aside id="story-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card story-card">
+        <div class="modal-header">
+          <span class="story-tag" id="story-tag">شاهد تاريخي</span>
+          <button id="story-close" class="close-btn">✕</button>
+        </div>
+        <h2 id="story-title">عنوان القصة</h2>
+        <div id="story-body" class="story-body"></div>
+        <div id="story-clue-box" class="clue-box hidden">
+          <div class="clue-title">🔑 معلومة أُضيفت إلى دفتر الرحالة:</div>
+          <div id="story-clue-text"></div>
+        </div>
+        <div class="modal-actions">
+          <button id="story-continue" class="primary-btn">حفظ في الدفتر ومتابعة الرحلة</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Logical Puzzle Modal -->
+    <aside id="puzzle-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card puzzle-card">
+        <div class="modal-header">
+          <span class="story-tag puzzle-tag">لغز منطقي تفاعلي</span>
+          <button id="puzzle-close" class="close-btn">✕</button>
+        </div>
+        <h2 id="puzzle-title">عنوان اللغز</h2>
+        <p id="puzzle-desc" class="puzzle-desc"></p>
+
+        <div id="puzzle-hint-bar" class="clue-box">
+          <div class="clue-title">💡 تلميحات جمعتها من المكان:</div>
+          <ul id="puzzle-clues-list"></ul>
+        </div>
+
+        <div id="puzzle-interactive-area" class="puzzle-area"></div>
+        <div id="puzzle-feedback" class="puzzle-feedback hidden"></div>
+
+        <div class="modal-actions">
+          <button id="puzzle-reset" class="hud-btn">إعادة الترتيب</button>
+          <button id="puzzle-submit" class="primary-btn">تحقق من الحل</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Traveler's Journal Modal -->
+    <aside id="journal-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card journal-card">
+        <div class="modal-header">
+          <span class="story-tag">📓 دفتر الرحالة</span>
+          <button id="journal-close" class="close-btn">✕</button>
+        </div>
+        <h2 id="journal-title">قصص وملاحظات المحافظة</h2>
+        <div id="journal-entries" class="journal-entries"></div>
+      </div>
+    </aside>
+
+    <!-- Jordanian National Songs Modal -->
+    <aside id="songs-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span class="story-tag">🎶 الأغاني الوطنية للمحافظات</span>
+          <button id="songs-close" class="close-btn">✕</button>
+        </div>
+        <h2>أغاني عمر العبداللات لكل محافظة</h2>
+        <p class="muted" style="margin-bottom:12px;">
+          يمكنك فتح الأغنية الرسمية على منصة أنغامي في تبويب جانبي، أو اختيار ملف صوتي (MP3/M4A/WAV) من جهازك ليُعزف تلقائياً داخل اللعبة عند دخول المحافظة!
+        </p>
+        <div id="songs-list" class="journal-entries"></div>
+      </div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Level Complete Modal -->
+    <aside id="complete-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card complete-card">
+        <div class="flag-banner" style="margin-bottom:8px;">
+          <svg class="jordan-flag-svg" viewBox="0 0 60 30" aria-label="علم الأردن">
+            <rect width="60" height="10" fill="#111111"/>
+            <rect y="10" width="60" height="10" fill="#ffffff"/>
+            <rect y="20" width="60" height="10" fill="#007a3d"/>
+            <polygon points="0,0 28,15 0,30" fill="#ce1126"/>
+            <polygon points="9.5,11.6 10.4,13.6 12.6,13.2 11.2,15 12.6,16.8 10.4,16.4 9.5,18.4 8.6,16.4 6.4,16.8 7.8,15 6.4,13.2 8.6,13.6" fill="#ffffff"/>
+          </svg>
+          <div class="complete-badge">🏆 أتممت استكشاف المحافظة!</div>
+        </div>
+        <h2 id="complete-title">أحسنت يا رحّالة!</h2>
+        <p id="complete-summary"></p>
+        <div class="modal-actions">
+          <button id="complete-stay" class="hud-btn">البقاء للتجول الحر</button>
+          <button id="complete-next" class="primary-btn">الانتقال للمحافظة التالية ⬅</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Touch D-Pad -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <button data-key="KeyW">▲</button>
+      <div class="touch-row">
+        <button data-key="KeyA">◀</button>
+        <button data-key="KeyS">▼</button>
+        <button data-key="KeyD">▶</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
