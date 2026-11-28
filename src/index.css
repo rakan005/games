@@ -1,0 +1,7 @@
+@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+
+:root{font-family:'Alexandria','Segoe UI',Tahoma,sans-serif;color:#f4efe4;background:#17231f;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-optical-sizing:auto;font-weight:400}
+*{box-sizing:border-box}
+html,body,#root{width:100%;height:100%;margin:0;min-width:320px;min-height:100%;overflow:hidden}
+body{min-height:100svh}
+button{font-family:inherit}
