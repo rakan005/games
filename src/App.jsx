@@ -10,6 +10,18 @@ const SCENE_URL = `${ASSET_BASE}assets/maan_level.glb`
 const OVERVIEW_POSITION = new Vector3(38, 78, -68)
 const OVERVIEW_TARGET = new Vector3(0, 4, -7)
 
+function detectWebGL() {
+  try {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    if (!context) return false
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
 function MaanLevel() {
   const { scene } = useGLTF(SCENE_URL, DRACO_PATH)
   return <primitive object={scene} dispose={null} />
@@ -28,12 +40,17 @@ useGLTF.preload(SCENE_URL, DRACO_PATH)
 function App() {
   const controls = useRef(null)
   const cameraFrame = useRef(0)
+  const [supportsWebGL] = useState(detectWebGL)
   const [isFocused, setIsFocused] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
 
   useEffect(() => () => cancelAnimationFrame(cameraFrame.current), [])
 
   const toggleExplore = () => {
+    if (!supportsWebGL) {
+      setIsFocused((value) => !value)
+      return
+    }
     const orbit = controls.current
     if (!orbit) return
 
@@ -63,31 +80,37 @@ function App() {
 
   return (
     <main className="experience" dir="rtl">
-      <Canvas
-        className="scene-canvas"
-        camera={{ position: [38, 78, -68], fov: 38, near: 0.1, far: 180 }}
-        dpr={[1, 1.5]}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
-      >
-        <color attach="background" args={['#cfaa7a']} />
-        <fog attach="fog" args={['#cfaa7a', 68, 130]} />
-        <ambientLight intensity={1.8} />
-        <hemisphereLight skyColor="#fff0d6" groundColor="#6b4936" intensity={1.4} />
-        <directionalLight position={[-18, 28, 16]} intensity={3.2} />
-        <Suspense fallback={<LoadingScene />}>
-          <MaanLevel />
-        </Suspense>
-        <OrbitControls
-          ref={controls}
-          makeDefault
-          target={[0, 4, -7]}
-          enableDamping
-          dampingFactor={0.08}
-          minDistance={14}
-          maxDistance={110}
-          maxPolarAngle={Math.PI * 0.49}
-        />
-      </Canvas>
+      {supportsWebGL ? (
+        <Canvas
+          className="scene-canvas"
+          camera={{ position: [38, 78, -68], fov: 38, near: 0.1, far: 180 }}
+          dpr={[1, 1.5]}
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
+        >
+          <color attach="background" args={['#cfaa7a']} />
+          <fog attach="fog" args={['#cfaa7a', 68, 130]} />
+          <ambientLight intensity={1.8} />
+          <hemisphereLight skyColor="#fff0d6" groundColor="#6b4936" intensity={1.4} />
+          <directionalLight position={[-18, 28, 16]} intensity={3.2} />
+          <Suspense fallback={<LoadingScene />}>
+            <MaanLevel />
+          </Suspense>
+          <OrbitControls
+            ref={controls}
+            makeDefault
+            target={[0, 4, -7]}
+            enableDamping
+            dampingFactor={0.08}
+            minDistance={14}
+            maxDistance={110}
+            maxPolarAngle={Math.PI * 0.49}
+          />
+        </Canvas>
+      ) : (
+        <div className={`scene-fallback ${isFocused ? 'fallback-focused' : ''}`}>
+          <img src={`${ASSET_BASE}assets/maan_level_preview.png`} alt="معاينة بيئة معان ثلاثية الأبعاد" />
+        </div>
+      )}
 
       <div className="scene-wash" />
       <header className="site-header">
@@ -130,6 +153,11 @@ function App() {
 
       <div className="bottom-meta"><span>WADI RUM</span><i /> <span>MA'AN GOVERNORATE</span><span className="meta-right">اسحب بالماوس أو اللمس للتحريك</span></div>
       <div className="view-compass" aria-hidden="true"><span>N</span><i /></div>
+      {!supportsWebGL && (
+        <div className="webgl-notice" role="status">
+          يعرض المتصفح صورة معاينة؛ لتدوير المشهد ثلاثي الأبعاد فعّل WebGL أو تسريع الرسومات.
+        </div>
+      )}
     </main>
   )
 }
